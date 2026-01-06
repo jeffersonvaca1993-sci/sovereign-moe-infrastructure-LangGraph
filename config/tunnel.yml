@@ -1,0 +1,14 @@
+tunnel: 7f83cfbc-56d3-4eeb-a943-df85610ea946
+credentials-file: /etc/cloudflared/7f83cfbc-56d3-4eeb-a943-df85610ea946.json
+
+ingress:
+  # 1. CHAT INTERFACE (Antes Chatwoot, ahora React Frontend)
+  - hostname: chat.sci-vacasantana.org
+    service: http://frontend:5173
+
+  # 2. GATEWAY / API (Antes Justibot, ahora Gateway)
+  - hostname: justibot.sci-vacasantana.org
+    service: http://gateway:8001
+
+  # Regla final obligatoria
+  - service: http_status:404

@@ -1,0 +1,3 @@
+Intentando cargar config.toml desde /app
+TOML cargado. Claves: ['sistema', 'llm', 'vectores', 'agentes']
+DB URL: postgresql://postgres:postgres@postgres:5432/chatwoot_production

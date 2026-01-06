@@ -1,0 +1,141 @@
+services:
+  # ============================================================================
+  # 1. CORE: BASE DE DATOS
+  # ============================================================================
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: v2_postgres
+    restart: always
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-gravity_db}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    volumes:
+      - v2_postgres_data:/var/lib/postgresql/data
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d
+      - ./logs:/app/logs
+      # - ./brain/src/database/init_db.sql:/docker-entrypoint-initdb.d/init.sql # Init script if needed
+    networks:
+      - brain_net
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U postgres" ]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ============================================================================
+  # 2. BRAIN: CEREBRO & ORQUESTADOR (LangGraph)
+  # ============================================================================
+  brain:
+    build:
+      context: .
+      dockerfile: brain/Dockerfile
+    container_name: v2_brain
+    restart: always
+    environment:
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-gravity_db}
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
+      - LANGFUSE_PUBLIC_KEY=${LANGFUSE_PUBLIC_KEY}
+      - LANGFUSE_SECRET_KEY=${LANGFUSE_SECRET_KEY}
+      - LANGFUSE_SECRET_KEY=${LANGFUSE_SECRET_KEY}
+      - LANGFUSE_HOST=http://langfuse:3000
+      - ADMIN_EMAIL=${ADMIN_EMAIL}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - brain_net
+    # Exposing for direct API access if needed, but Gateway should be the entry
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./logs:/app/logs
+
+  # ============================================================================
+  # 3. CHANNELS: GATEWAY (Widget Websocket)
+  # ============================================================================
+  gateway:
+    build:
+      context: ./channels/gateway
+      dockerfile: Dockerfile
+    container_name: v2_gateway
+    restart: always
+    environment:
+      - BRAIN_API_URL=http://brain:8000
+      - PORT=8001
+    depends_on:
+      - brain
+    ports:
+      - "8001:8001"
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - brain_net
+
+  # ============================================================================
+  # 4. FRONTEND: USER INTERFACE
+  # ============================================================================
+  frontend:
+    build:
+      context: ./panelDeAdministracionDeChat
+      dockerfile: Dockerfile
+    container_name: v2_frontend
+    restart: always
+    environment:
+      - VITE_API_URL=https://justibot.sci-vacasantana.org # Server side allowed
+      - VITE_GATEWAY_URL=wss://justibot.sci-vacasantana.org
+    ports:
+      - "3000:5173" # Vite dev server
+    networks:
+      - brain_net
+
+  # ============================================================================
+  # 5. TOOLS: ACCESO & OBSERVABILIDAD
+  # ============================================================================
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: v2_tunnel
+    restart: unless-stopped
+    command: tunnel run ${CLOUDFLARE_TUNNEL_NAME:-chatgravity_v2}
+    environment:
+      - TUNNEL_TOKEN=${CLOUDFLARE_TUNNEL_TOKEN}
+    volumes:
+      - ./config/tunnel.yml:/etc/cloudflared/config.yml
+      - ./config/7f83cfbc-56d3-4eeb-a943-df85610ea946.json:/etc/cloudflared/7f83cfbc-56d3-4eeb-a943-df85610ea946.json
+      - ./config/cert.pem:/etc/cloudflared/cert.pem
+    networks:
+      - brain_net
+
+  dbgate:
+    image: dbgate/dbgate
+    container_name: v2_dbgate
+    restart: always
+    ports:
+      - "8080:3000"
+    networks:
+      - brain_net
+
+  langfuse:
+    image: langfuse/langfuse:2
+    container_name: v2_langfuse
+    restart: always
+    environment:
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/langfuse_db
+      - NEXTAUTH_URL=${LANGFUSE_NEXTAUTH_URL:-http://localhost:3001}
+      - NEXTAUTH_SECRET=${LANGFUSE_NEXTAUTH_SECRET}
+      - SALT=${LANGFUSE_SALT}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "3001:3000"
+    networks:
+      - brain_net
+
+networks:
+  brain_net:
+    driver: bridge
+
+volumes:
+  v2_postgres_data:

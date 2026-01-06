@@ -1,0 +1,18 @@
+[sistema]
+ambiente = "dev"
+idioma_default = "es"
+nivel_log = "INFO"
+
+[llm]
+modelo_razonamiento = "gemini-2.0-flash-exp"
+modelo_rapido = "gemini-1.5-flash"
+modelo_embeddings = "text-embedding-004"
+
+[vectores]
+dimensiones = 768
+metrica = "cosine"
+tabla_conocimiento = "base_conocimiento"
+
+[agentes]
+estrategia_default = "react"
+estrategia_fallback = "manual"
