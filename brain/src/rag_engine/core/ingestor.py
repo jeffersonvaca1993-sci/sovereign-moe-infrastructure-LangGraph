@@ -38,7 +38,13 @@ class Ingestor(ABC):
         pass
     
     async def generar_embedding(self, texto: str) -> List[float]:
-        """Genera embedding con Gemini text-embedding-004."""
+        """Genera embedding (Gemini o Mock aleatorio)."""
+        import random
+        # Si no hay key o estamos en modo mock explícito
+        if not os.getenv("GEMINI_API_KEY") or os.getenv("MOCK_RAG") == "true":
+            print("   🎲 Usando embeddings aleatorios (Mock Mode)")
+            return [random.random() for _ in range(768)]
+
         result = genai.embed_content(
             model="models/text-embedding-004",
             content=texto,

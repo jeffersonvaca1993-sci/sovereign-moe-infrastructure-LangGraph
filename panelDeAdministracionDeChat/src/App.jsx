@@ -10,18 +10,16 @@ function App() {
     const [isLoading, setIsLoading] = useState(true);
 
     useEffect(() => {
-        // Verificar token al inicio
+        // Simular chequeo de sesión
         const token = localStorage.getItem('admin_token');
         if (token) {
-            // Opcional: Validar token con el backend (GET /auth/admin/me)
-            // Por ahora asumimos validez si existe para evitar latencia inicial,
-            // pero el backend rechazará peticiones inválidas.
             setIsAuthenticated(true);
         }
         setIsLoading(false);
     }, []);
 
     const handleLogin = (userData) => {
+        localStorage.setItem('admin_token', userData.token);
         setIsAuthenticated(true);
     };
 
@@ -30,20 +28,16 @@ function App() {
         setIsAuthenticated(false);
     };
 
-    if (isLoading) {
-        return <div style={{ display: 'flex', justifyContent: 'center', marginTop: '50px' }}>Cargando...</div>;
-    }
+    if (isLoading) return <div>Cargando...</div>;
 
     if (!isAuthenticated) {
         return <LoginPage onLogin={handleLogin} />;
     }
 
-    // Pasamos logout prop si LawyerInterface lo soporta, o simplemente renderizamos.
-    // De momento LawyerInterface no tiene prop de logout en su firma original, 
-    // pero podemos envolverlo o modificarlo luego.
     return (
         <LawyerInterface />
     );
 }
 
 export default App;
+```

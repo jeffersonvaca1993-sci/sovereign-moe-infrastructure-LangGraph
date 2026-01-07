@@ -83,10 +83,15 @@ services:
     container_name: v2_frontend
     restart: always
     environment:
-      - VITE_API_URL=https://justibot.sci-vacasantana.org # Server side allowed
+      - VITE_API_URL=https://justibot.sci-vacasantana.org # Gateway (Widget)
       - VITE_GATEWAY_URL=wss://justibot.sci-vacasantana.org
+      - VITE_BRAIN_URL=https://brain.sci-vacasantana.org # Brain API (Admin)
+      - VITE_BRAIN_WS_URL=wss://brain.sci-vacasantana.org # Brain WS (Admin)
     ports:
       - "3000:5173" # Vite dev server
+    volumes:
+      - ./panelDeAdministracionDeChat:/app
+      - /app/node_modules
     networks:
       - brain_net
 
@@ -132,6 +137,20 @@ services:
       - "3001:3000"
     networks:
       - brain_net
+
+  redis:
+    image: redis:alpine
+    container_name: v2_redis
+    restart: always
+    ports:
+      - "6379:6379"
+    networks:
+      - brain_net
+    healthcheck:
+      test: [ "CMD", "redis-cli", "ping" ]
+      interval: 5s
+      timeout: 3s
+      retries: 5
 
 networks:
   brain_net:

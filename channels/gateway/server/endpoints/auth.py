@@ -7,7 +7,7 @@ from pydantic import BaseModel
 from typing import Optional
 from server.core.brain_client import BrainClient
 
-router = APIRouter(prefix="/auth", tags=["Autenticación"])
+router = APIRouter(prefix="/api/auth", tags=["Autenticación"])
 brain = BrainClient()
 
 # --- MODELOS ---

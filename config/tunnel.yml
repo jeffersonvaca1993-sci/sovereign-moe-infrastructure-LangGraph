@@ -10,5 +10,9 @@ ingress:
   - hostname: justibot.sci-vacasantana.org
     service: http://gateway:8001
 
+  # 3. BRAIN (API + WS)
+  - hostname: brain.sci-vacasantana.org
+    service: http://brain:8000
+
   # Regla final obligatoria
   - service: http_status:404

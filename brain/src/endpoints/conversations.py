@@ -34,6 +34,9 @@ class ReplyRequest(BaseModel):
     content: str
     sender_type: str = "agent"  # agent | system
 
+class TagRequest(BaseModel):
+    tag: str
+
 
 # --- Endpoints ---
 
@@ -147,4 +150,87 @@ async def reply_to_conversation(conv_id: int, request: ReplyRequest):
             "status": "ok",
             "message_id": new_message.id,
             "content": new_message.content
+        }
+
+
+@router.post("/conversations/{conv_id}/tags")
+async def add_tag(conv_id: int, request: TagRequest):
+    """
+    Agrega una etiqueta y verifica si debe activar un Agente.
+    """
+    with Session(engine) as session:
+        conversation = session.get(Conversation, conv_id)
+        if not conversation:
+            raise HTTPException(status_code=404, detail="Conversación no encontrada")
+        
+        # Lógica de Tags (Evitar duplicados)
+        # SQLAlchemy JSONB to list
+        current_tags = list(conversation.tags) if conversation.tags else []
+        
+        if request.tag not in current_tags:
+            current_tags.append(request.tag)
+            conversation.tags = current_tags
+            conversation.updated_at = datetime.now()
+            session.add(conversation)
+            session.commit()
+            
+            # --- ZONA DE DISPARADORES DE AGENTES ---
+            if request.tag.upper() == "AUDITORIA":
+                print(f"🤖 ACTIVANDO AGENTE AUDITOR para Conv {conv_id}...")
+                # Aquí se llamaría a graph_app.invoke(...) más adelante
+            
+            # Notificar al WS Admin
+            from src.endpoints.admin_ws import get_admin_manager
+            await get_admin_manager().notify_status_change(conv_id, "updated") # Generic update
+            # Broadcast specific tag event
+            await get_admin_manager().broadcast({
+                "event": "tags_updated",
+                "conversation_id": conv_id,
+                "tags": current_tags
+            })
+
+        return {"status": "ok", "tags": conversation.tags}
+
+
+            # Notificar cambio
+            from src.endpoints.admin_ws import get_admin_manager
+            await get_admin_manager().broadcast({
+                "event": "tags_updated",
+                "conversation_id": conv_id,
+                "tags": current_tags
+            })
+
+    return {"status": "ok", "tags": current_tags}
+
+
+class AssignModeRequest(BaseModel):
+    mode: str = "auto" # auto | manual
+
+@router.post("/conversations/{conv_id}/assign_mode")
+async def assign_conversation_mode(conv_id: int, request: AssignModeRequest):
+    """
+    Controla quién responde: IA (auto) o Humano (manual).
+    """
+    with Session(engine) as session:
+        conversation = session.get(Conversation, conv_id)
+        if not conversation:
+            raise HTTPException(status_code=404, detail="Conversación no encontrada")
+        
+        previous_status = conversation.status
+        new_status = "active" if request.mode == "auto" else "pending_human"
+        
+        conversation.status = new_status
+        conversation.updated_at = datetime.now()
+        session.add(conversation)
+        session.commit()
+        
+        # Notificar si hubo cambio
+        if previous_status != new_status:
+            from src.endpoints.admin_ws import get_admin_manager
+            await get_admin_manager().notify_status_change(conv_id, new_status)
+        
+        return {
+            "status": "ok", 
+            "mode": request.mode,
+            "conversation_status": new_status
         }

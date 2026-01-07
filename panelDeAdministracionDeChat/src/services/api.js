@@ -3,7 +3,10 @@
  * Cliente API para comunicarse con Brain
  */
 
-const BRAIN_URL = import.meta.env.VITE_BRAIN_URL || 'http://localhost:8000';
+// Usamos ruta relativa para que el Proxy de Vite (o Nginx en prod) maneje la redirección.
+// En desarrollo: localhost:3000/api -> brain:8000/api
+// En producción: midominio.com/api -> brain:8000/api
+const BRAIN_URL = ''; // Vacío para usar el mismo origen
 
 export const api = {
     /**
@@ -35,6 +38,37 @@ export const api = {
             body: JSON.stringify({ content, sender_type: senderType })
         });
         if (!response.ok) throw new Error('Error sending reply');
+        return response.json();
+    },
+
+    /**
+     * Gestión de Etiquetas (Server-Side)
+     */
+    async addTag(conversationId, tag) {
+        const response = await fetch(`${BRAIN_URL}/api/v2/conversations/${conversationId}/tags`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ tag })
+        });
+        if (!response.ok) throw new Error('Error adding tag');
+        return response.json();
+    },
+
+    async removeTag(conversationId, tag) {
+        const response = await fetch(`${BRAIN_URL}/api/v2/conversations/${conversationId}/tags/${tag}`, {
+            method: 'DELETE'
+        });
+        if (!response.ok) throw new Error('Error removing tag');
+        return response.json();
+    },
+
+    async assignMode(conversationId, mode) {
+        const response = await fetch(`${BRAIN_URL}/api/v2/conversations/${conversationId}/assign_mode`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ mode }) // 'auto' | 'manual'
+        });
+        if (!response.ok) throw new Error('Error assigning mode');
         return response.json();
     }
 };

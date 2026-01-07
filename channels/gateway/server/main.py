@@ -22,9 +22,10 @@ connected_clients: Dict[int, WebSocket] = {}
 def health():
     return {"status": "ok", "service": "gateway_v2"}
 
-from server.endpoints import auth, websocket
+from server.endpoints import auth, websocket, messages
 app.include_router(auth.router)
 app.include_router(websocket.router)
+app.include_router(messages.router)
 
 # ==============================================================================
 # WEBSOCKET (Widget Interface)

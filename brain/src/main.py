@@ -3,6 +3,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from typing import Dict, Any, Optional
+import asyncio
 
 from src.database.session import init_db
 from src.database.models import ChannelEnum
@@ -14,6 +15,20 @@ from src.endpoints.admin_ws import router as admin_ws_router
 from src.endpoints.auth import router as auth_router
 
 app = FastAPI(title="ChatGravity V2 Brain", version="2.0.0")
+
+# --- CORS ---
+from fastapi.middleware.cors import CORSMiddleware
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "https://chat.sci-vacasantana.org",      # Admin Panel
+        "https://justibot.sci-vacasantana.org",  # Widget Real
+        "http://localhost:5173",                 # Dev Local
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 # Include routers
 app.include_router(conversations_router)
@@ -27,6 +42,108 @@ class InvokeRequest(BaseModel):
     user_id: int
     message_content: str
     attachments: Optional[list] = []
+
+
+# Background Worker for Queue
+async def queue_worker():
+    """
+    Background task that monitors Redis queues for expired debounces.
+    """
+    from src.queue.redis_manager import RedisManager
+    redis_mgr = RedisManager.get_instance()
+    
+    print("👀 Redis Queue Worker Started...")
+    try:
+        while True:
+            # 1. Check for ready-to-process batches
+            batches = await redis_mgr.check_queues()
+            
+            for conv_id, aggregated_text in batches:
+                print(f"⚙️ Processing Batch for Conv {conv_id}: {aggregated_text[:30]}...")
+                try:
+                    await process_conversation_batch(conv_id, aggregated_text)
+                except Exception as e:
+                    print(f"❌ Error processing batch {conv_id}: {e}")
+            
+            # 2. Sleep briefly to avoid CPU spin
+            await asyncio.sleep(1.0)
+            
+    except asyncio.CancelledError:
+        print("🛑 Queue Worker Cancelled")
+        await redis_mgr.close()
+
+async def process_conversation_batch(conv_id: int, text: str):
+    """
+    Process the aggregated text: Invite Graph, Save DB, Notify.
+    """
+    from datetime import datetime
+    from sqlmodel import Session, select
+    from src.database.session import engine
+    from src.database.models import Conversation, Message, MessageSender, TransaccionesAgente, TipoActor, TipoDesenlace
+    from src.endpoints.admin_ws import get_admin_manager
+
+    # 1. Check Status
+    with Session(engine) as session:
+        conversation = session.get(Conversation, conv_id)
+        if not conversation:
+            print(f"⚠️ Conversation {conv_id} not found during processing")
+            return
+            
+        if conversation.status == "pending_human":
+            print(f"🛑 Cable Broken: Conversation {conv_id} is in 'pending_human' mode. Ignoring batch.")
+            # Optional: Notify admin that user sent message while in takeover mode
+            await get_admin_manager().notify_new_message(conv_id, "user", text[:50])
+            return
+
+        # 2. AI Logic (Hardwired for now, Graph later)
+        response_text = f"Hola, recibí tu mensaje: '{text}'. Soy JustiBot (Debounced)."
+        
+        # 3. Save AI Reply
+        agent_message = Message(
+            conversation_id=conv_id,
+            sender_type=MessageSender.agent,
+            content=response_text,
+            created_at=datetime.now()
+        )
+        session.add(agent_message)
+        
+        # Update conversation
+        conversation.updated_at = datetime.now()
+        session.add(conversation)
+        session.commit()
+        session.refresh(agent_message)
+        
+        # 4. Audit
+        transaction = TransaccionesAgente(
+            id_cliente=conversation.client_id,
+            tipo_actor_respuesta=TipoActor.ia,
+            tipo_desenlace=TipoDesenlace.respuesta_ia,
+            input_usuario=text,
+            output_respuesta=response_text,
+            razonamiento_tecnico="Redis Debounced Batch",
+            message_id=agent_message.id
+        )
+        session.add(transaction)
+        session.commit()
+        
+    # 5. Notify External (Admin Panel & Widget via Gateway)
+    # Note: user message was already notified when received? 
+    # Actually, in 'invoke_brain' we save the partial user message but maybe we should notify the aggregated one?
+    # For now, let's notify the AGENT response.
+    admin_manager = get_admin_manager()
+    await admin_manager.notify_new_message(conv_id, "agent", response_text[:50])
+    
+    # Notify Gateway (TODO: Implement proper Brain->Gateway webhook/socket)
+    # For now, relying on Admin WS broadcast if Gateway listens to it (it doesn't yet).
+    # But checking 'endpoints/messages.py' in Gateway, it listens to Brain response.
+    # Since this is async background, the Gateway request already finished.
+    # SOLUTION: We need to PUSH to Gateway.
+    # For V2 MVP: We will trust that Polling or eventual consistency handles it? 
+    # NO. The user needs to see the reply.
+    # We need a proper mechanism to push back to Gateway.
+    # Temporary: Print log. Gateway Integration is a separate task.
+    print(f"📨 [Brain->Gateway] TODO: Push reply '{response_text}' to Conv {conv_id}")
+
 
 @app.on_event("startup")
 async def on_startup():
@@ -43,6 +160,28 @@ async def on_startup():
         await setup_admin(session)
     except Exception as e:
         print(f"⚠️ Admin Seed Warning: {e}")
+    
+    # RAG Seeding (Automático al inicio)
+    try:
+        from src.rag_engine.transeunte.procesador import indexar_reglamento
+        from src.database.models import BaseConocimiento
+        from sqlmodel import select, Session
+        from src.database.session import engine
+        
+        # Verificar si ya existe conocimiento para no duplicar en cada reinicio
+        with Session(engine) as session:
+            existing = session.exec(select(BaseConocimiento).limit(1)).first()
+            if not existing:
+                print("📚 Ingestando Reglamento Inicial...")
+                await indexar_reglamento()
+            else:
+                print("📚 Base de Conocimiento ya poblada. Saltando ingesta.")
+    except Exception as e:
+         print(f"⚠️ RAG Ingest Warning: {e}")
+         
+    # START QUEUE WORKER
+    import asyncio
+    asyncio.create_task(queue_worker())
         
     print("✅ Brain Online")
 
@@ -57,15 +196,17 @@ def health_check():
 @app.post("/api/v2/brain/invoke")
 async def invoke_brain(req: InvokeRequest):
     """
-    Triggers the LangGraph workflow.
-    Persists messages in DB and notifies admin panel.
+    Receives user message, persists it, and queues it for debouncing.
+    Returns 202 Accepted immediately.
     """
     from datetime import datetime
     from sqlmodel import Session, select
     from src.database.session import engine
     from src.database.models import Conversation, Message, MessageSender
     from src.endpoints.admin_ws import get_admin_manager
-    
+    from src.queue.redis_manager import RedisManager
+    import asyncio # For simple file handling (TODO: Expropiador)
+
     if not graph_app:
         raise HTTPException(status_code=503, detail="Graph not initialized")
 
@@ -90,7 +231,7 @@ async def invoke_brain(req: InvokeRequest):
         
         conv_id = conversation.id
         
-        # 2. Save user message
+        # 2. Save user message (Fragmented)
         user_message = Message(
             conversation_id=conv_id,
             sender_type=MessageSender.user,
@@ -100,51 +241,25 @@ async def invoke_brain(req: InvokeRequest):
         session.add(user_message)
         session.commit()
 
-    # 3. Build Initial State and run graph
-    initial_state = {
-        "meta": {"user_id": req.user_id, "conversation_id": conv_id},
-        "instruction": {
-            "config_business": {
-                "experts": ["EXPERTO_PRUEBA"]
+        # 3. Notify Admin (Real-time Fragment)
+        admin_manager = get_admin_manager()
+        await admin_manager.notify_new_message(conv_id, "user", req.message_content[:50])
+
+        # 4. Check for Human Takeover
+        if conversation.status == "pending_human":
+            print(f"🛑 Cable Broken: Conversation {conv_id} is in 'pending_human' mode. Not queuing.")
+            return {
+                "status": "ignored",
+                "reason": "pending_human",
+                "conversation_id": conv_id
             }
-        },
-        "chat_history": [],
-        "context": {},
-        "user_input": {"content": req.message_content, "attachments": req.attachments},
-        "analysis": [],
-        "next_step": None,
-        "final_response": None
-    }
-    
-    print(f"🧠 Invoking Graph for User {req.user_id}, Conv {conv_id}")
-    
-    final_output = graph_app.invoke(initial_state)
-    response_text = final_output.get("final_response", "...")
 
-    # 4. Save agent response
-    with Session(engine) as session:
-        agent_message = Message(
-            conversation_id=conv_id,
-            sender_type=MessageSender.agent,
-            content=response_text,
-            created_at=datetime.now()
-        )
-        session.add(agent_message)
+        # 5. Push to Redis Queue
+        redis_mgr = RedisManager.get_instance()
+        await redis_mgr.push_message(conv_id, req.message_content)
         
-        # Update conversation timestamp
-        conversation = session.get(Conversation, conv_id)
-        if conversation:
-            conversation.updated_at = datetime.now()
-        
-        session.commit()
-
-    # 5. Notify admin panel
-    admin_manager = get_admin_manager()
-    await admin_manager.notify_new_message(conv_id, "user", req.message_content[:50])
-    await admin_manager.notify_new_message(conv_id, "agent", response_text[:50])
-
     return {
-        "response": response_text,
-        "conversation_id": conv_id,
-        "debug_trace": [a["expert"] for a in final_output.get("analysis", [])]
+        "status": "queued",
+        "message": "Message buffered for debouncing",
+        "conversation_id": conv_id
     }

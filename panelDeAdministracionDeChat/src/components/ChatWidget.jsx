@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Send, Paperclip } from 'lucide-react';
 
-const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL || "ws://localhost:8001";
+// Usar Proxy WS (igual que admin)
+const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+const GATEWAY_URL = `${protocol}//${window.location.host}`; // Uses the same origin proxy -> brain
 
 export default function ChatWidget() {
     const [socket, setSocket] = useState(null);
@@ -103,8 +105,8 @@ export default function ChatWidget() {
                     >
                         <div
                             className={`max-w-[80%] p-4 rounded-2xl shadow-sm ${msg.sender === 'user'
-                                    ? 'bg-blue-600 text-white rounded-br-none'
-                                    : 'bg-white text-slate-800 border border-gray-100 rounded-bl-none'
+                                ? 'bg-blue-600 text-white rounded-br-none'
+                                : 'bg-white text-slate-800 border border-gray-100 rounded-bl-none'
                                 }`}
                         >
                             <p className="text-sm leading-relaxed whitespace-pre-wrap">{msg.content}</p>

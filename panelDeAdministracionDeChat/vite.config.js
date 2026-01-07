@@ -9,8 +9,23 @@ export default defineConfig({
     port: 5173,
     allowedHosts: ['chat.sci-vacasantana.org'],
     hmr: {
-      host: 'localhost',
-      clientPort: 3000
+      clientPort: 443,
+    },
+    proxy: {
+      '/api': {
+        target: 'http://brain:8000',
+        changeOrigin: true,
+        secure: false,
+      },
+      '/ws': {
+        target: 'ws://brain:8000',
+        changeOrigin: true,
+        ws: true,
+        secure: false,
+      }
     }
+  },
+  resolve: {
+    dedupe: ['react', 'react-dom']
   }
 })

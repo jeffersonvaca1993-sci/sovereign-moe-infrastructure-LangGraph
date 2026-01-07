@@ -40,6 +40,11 @@ El proyecto está atravesando una refactorización mayor para simplificar la arq
 - **Función**: Permite a abogados/agentes humanos ver conversaciones, monitorear respuestas de la IA e intervenir manualmente.
 - **Conexión**: Se conecta directamente a las APIs y WebSocket del `Brain` para máxima fidelidad de datos.
 
+### 4. **Redis (Cola de Mensajes)**
+- **Rol**: Buffer de alta velocidad y gestión de colas.
+- **Puerto**: `6379`
+- **Función**: Maneja el "Debouncing" de mensajes (esperar a que el usuario termine de escribir) y colas de tareas asíncronas.
+
 ## 📂 Estructura del Proyecto
 
 ```
@@ -63,10 +68,10 @@ v2-Chat-gravity/
 └── docker-compose.yml          # Orquestación de Contenedores
 ```
 
-## 📋 Próximos Pasos (Inmediato)
-1.  **Persistencia en Gateway**: Actualizar Gateway para persistir mensajes de usuario en DB antes de reenviar al Brain (o asegurar que Brain lo maneje totalmente).
-2.  **Integración del Panel**: Completar la conexión de `LawyerInterface.jsx` con los endpoints del Brain (actualmente en progreso).
-3.  **Pruebas**: Verificar el flujo conversacional completo: Widget -> Gateway -> Brain -> Panel Admin.
+## 📋 Próximos Pasos (En Progreso)
+1.  **Expropiador**: Crear servicio para extraer texto de adjuntos (PDF/Imágenes) antes de pasarlos a la IA.
+2.  **Integración del Panel**: Refinar la recepción de eventos en tiempo real.
+3.  **Pruebas de Carga**: Verificar comportamiento de Redis con múltiples chats simultáneos.
 
 ## 📦 Ejecutar Localmente
 

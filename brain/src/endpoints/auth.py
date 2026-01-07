@@ -143,6 +143,31 @@ async def create_guest(session: Session = Depends(get_session)):
         "user_id": user.id
     }
 
+@router.get("/me")
+async def get_current_user_token(
+    authorization: str = Header(..., alias="Authorization"),
+    session: Session = Depends(get_session)
+):
+    """Valida token personalizado (Guest/Legacy)."""
+    if not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Formato invalido")
+    
+    token = authorization.split(" ")[1]
+    
+    # Buscar en ClientesActivos por session_token
+    statement = select(ClientesActivos).where(ClientesActivos.session_token == token)
+    user = session.exec(statement).first()
+    
+    if not user:
+        raise HTTPException(status_code=401, detail="Token invalido o expirado")
+        
+    return {
+        "id_cliente": user.id,
+        "nombre": user.nombre_alias,
+        "role": "guest" if user.estado_ciclo == EstadoCicloCliente.invitado else "user",
+        "channel_id": user.channel_user_id
+    }
+
 # ==============================================================================
 # GOOGLE AUTH
 # ==============================================================================

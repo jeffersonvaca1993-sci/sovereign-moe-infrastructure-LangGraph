@@ -1,0 +1,14 @@
+fastapi
+uvicorn
+sqlmodel
+psycopg2-binary
+pgvector
+httpx
+google-generativeai
+langchain
+langchain-community
+langchain-google-genai
+langgraph
+langfuse
+redis
+python-multipart
