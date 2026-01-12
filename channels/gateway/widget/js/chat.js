@@ -14,7 +14,7 @@ const guestWarning = document.getElementById('guestWarning');
 // --- Init ---
 
 // FORCE RESET: Versión para obligar a limpiar caché antigua
-const CLIENT_VERSION = 'v1.1-force-reset';
+const CLIENT_VERSION = 'v1.2-fix-auth';
 
 function checkClientVersion() {
     const current = localStorage.getItem('justibot_client_version');
@@ -27,8 +27,9 @@ function checkClientVersion() {
     }
 }
 
-// Ejecutar limpieza antes de nada
-checkClientVersion();
+// checkClientVersion(); // Desactivado por solicitud del usuario (preservar historial)
+
+
 
 function updateUIState() {
     if (sessionToken) {
@@ -143,7 +144,8 @@ async function sendMessage() {
         }
 
         if (!response.ok) {
-            alert('Error enviando mensaje');
+            const errText = await response.text();
+            alert(`Error enviando mensaje (${response.status}): ${errText}`);
         } else {
             // WS handles update
         }
@@ -290,8 +292,20 @@ if (messageInput) messageInput.addEventListener('keypress', (e) => {
     if (e.key === 'Enter') sendMessage();
 });
 
+
 // Start
 document.addEventListener('DOMContentLoaded', async () => {
+    // Inicializar Botón de Reset
+    const btnReset = document.getElementById('btnReset');
+    if (btnReset) {
+        btnReset.addEventListener('click', () => {
+            if (confirm('¿Problemas de conexión? Esto borrará tu sesión local y reiniciará el chat.\n\nEl historial local se perderá (si eres invitado). ¿Continuar?')) {
+                localStorage.clear();
+                location.reload();
+            }
+        });
+    }
+
     await fetchConfig();
     updateUIState();
 });

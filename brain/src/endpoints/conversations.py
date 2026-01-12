@@ -192,13 +192,7 @@ async def add_tag(conv_id: int, request: TagRequest):
         return {"status": "ok", "tags": conversation.tags}
 
 
-            # Notificar cambio
-            from src.endpoints.admin_ws import get_admin_manager
-            await get_admin_manager().broadcast({
-                "event": "tags_updated",
-                "conversation_id": conv_id,
-                "tags": current_tags
-            })
+
 
     return {"status": "ok", "tags": current_tags}
 

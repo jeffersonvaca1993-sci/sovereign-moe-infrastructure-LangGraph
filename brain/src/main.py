@@ -127,22 +127,27 @@ async def process_conversation_batch(conv_id: int, text: str):
         session.commit()
         
     # 5. Notify External (Admin Panel & Widget via Gateway)
-    # Note: user message was already notified when received? 
-    # Actually, in 'invoke_brain' we save the partial user message but maybe we should notify the aggregated one?
-    # For now, let's notify the AGENT response.
     admin_manager = get_admin_manager()
     await admin_manager.notify_new_message(conv_id, "agent", response_text[:50])
     
-    # Notify Gateway (TODO: Implement proper Brain->Gateway webhook/socket)
-    # For now, relying on Admin WS broadcast if Gateway listens to it (it doesn't yet).
-    # But checking 'endpoints/messages.py' in Gateway, it listens to Brain response.
-    # Since this is async background, the Gateway request already finished.
-    # SOLUTION: We need to PUSH to Gateway.
-    # For V2 MVP: We will trust that Polling or eventual consistency handles it? 
-    # NO. The user needs to see the reply.
-    # We need a proper mechanism to push back to Gateway.
-    # Temporary: Print log. Gateway Integration is a separate task.
-    print(f"📨 [Brain->Gateway] TODO: Push reply '{response_text}' to Conv {conv_id}")
+    # Notify Gateway via Webhook (User needs to see it!)
+    try:
+        import httpx
+        import os
+        GATEWAY_URL = os.getenv("GATEWAY_URL", "http://gateway:8001") # Internal Docker URL
+        
+        async with httpx.AsyncClient() as client:
+            webhook_url = f"{GATEWAY_URL}/api/webhook"
+            print(f"📨 Pushing to Gateway Webhook: {webhook_url} for Client {conversation.client_id}")
+            
+            await client.post(webhook_url, json={
+                "user_id": conversation.client_id,
+                "content": response_text,
+                "sender_type": "agent"
+            }, timeout=5.0)
+            
+    except Exception as e:
+        print(f"❌ Error Pushing to Gateway Webhook: {e}")
 
 
 @app.on_event("startup")

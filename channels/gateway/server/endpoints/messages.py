@@ -43,25 +43,17 @@ async def send_message(
         user_data = await brain.get_me(x_session_token)
         user_id = user_data["id_cliente"]
         
-        # Invocar Brain
-        response = await brain.invoke(
+        # Invocar Brain (Returns 202 Accepted immediately from Brain)
+        await brain.invoke(
             user_id=user_id,
             message=request.content,
             attachments=request.attachments
         )
         
-        bot_reply = response.get("response", "...")
-        
-        # Enviar respuesta por WebSocket para actualizar UI en tiempo real
-        await manager.send_message({
-            "type": "new_message",
-            "content": bot_reply,
-            "sender": "bot"
-        }, user_id)
-        
+        # No esperamos respuesta. La respuesta llegará via Webhook -> WebSocket.
         return {
-            "status": "ok",
-            "response": bot_reply,
+            "status": "sent",
+            "message": "Mensaje encolado",
             "timestamp": "now"
         }
     except Exception as e:

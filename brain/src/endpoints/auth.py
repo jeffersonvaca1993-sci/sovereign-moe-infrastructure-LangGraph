@@ -127,7 +127,7 @@ async def create_guest(session: Session = Depends(get_session)):
         session_token=secrets.token_urlsafe(32), # Legacy token for widget logic
         estado_ciclo=EstadoCicloCliente.invitado,
         email=f"guest_{uuid_invitado}@internal.chatgravity", # Dummy email to satisfy unique constraint if needed?
-        hashed_password=None,
+        hashed_password="guest_placeholder",
         is_active=True,
         is_verified=False
     )
