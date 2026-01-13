@@ -75,8 +75,17 @@ El sistema es "doble vía". Tiene que avisar al Usuario (Widget) y al Agente (Pa
 
 ### B. Hacia el Admin (Panel)
 *   **Quién lo hace:** El `Brain`.
-*   **Cómo:** Justo después de guardar en base de datos, el Brain usa su propio gestor de WebSockets (`admin_manager`) para radiar un evento a todos los empleados conectados: `{ event: "new_message", conversation_id: 123 }`.
-*   **Resultado:** El Panel de Administración parpadea o muestra el mensaje nuevo en tiempo real.
+*   **Cómo:** Justo después de guardar en base de datos, el Brain usa su propio gestor de WebSockets (`admin_manager`) para radiar un evento a todos los empleados conectados: 
+    ```json
+    { 
+      "event": "new_message", 
+      "conversation_id": 123,
+      "sender_type": "agent",
+      "author_name": "JustiBot", 
+      "author_role": "ia" 
+    }
+    ```
+*   **Resultado:** El Panel de Administración muestra el mensaje nuevo en tiempo real con la **foto y nombre correctos** (sin esperar recarga).
 
 ---
 

@@ -14,7 +14,9 @@ Este documento detalla el propósito de cada tabla en la arquitectura, distingui
 ### 2. `DirectorioEmpleados`
 - **Rol:** Usuarios internos (Ventas, Soporte, Admins).
 - **Lógica Actual:** Acceso al Panel de Administración.
-- **Futuro:** Roles granulares (Nivel 1 vs Nivel 2) para escalada de tickets.
+- **Roles Activos:**
+  - `admin`: Human Agents con acceso total.
+  - `ia`: Agente Virtual ("JustiBot") tratado como empleado.
 
 ---
 
