@@ -187,6 +187,10 @@ async def reply_to_conversation(
         if not admin_user:
             raise HTTPException(status_code=401, detail="Sesión expirada")
 
+        # Capture Admin Info (PRE-COMMIT to avoid DetachedInstanceError)
+        admin_id = admin_user.id_empleado
+        admin_name = admin_user.nombre_real
+
         # 2. Verify Conversation
         conversation = session.get(Conversation, conv_id)
         if not conversation:
@@ -218,7 +222,7 @@ async def reply_to_conversation(
             id_cliente=conversation.client_id,
             tipo_actor_respuesta=TipoActor.empleado,
             tipo_desenlace=TipoDesenlace.intervencion_humana,
-            id_empleado_responde=admin_user.id_empleado, # LINKED TO ADMIN
+            id_empleado_responde=admin_id, # LINKED TO ADMIN (Via ID)
             input_usuario="[Respuesta Manual]",
             output_respuesta=request.content,
             razonamiento_tecnico="Manual Reply via Admin Panel",
@@ -231,7 +235,7 @@ async def reply_to_conversation(
         target_client_id = conversation.client_id
         msg_content = new_message.content
         msg_id = new_message.id
-
+        
     # 5. DELIVERY (Fixing the TODOs)
     
     # A. Notify Admin Panel (Sync UI)
@@ -239,7 +243,7 @@ async def reply_to_conversation(
         conv_id, 
         "agent", 
         msg_content[:50],
-        author_name=admin_user.nombre_real,
+        author_name=admin_name,
         author_role="admin"
     )
     
