@@ -3,6 +3,13 @@ credentials-file: /etc/cloudflared/7f83cfbc-56d3-4eeb-a943-df85610ea946.json
 
 ingress:
   # 1. CHAT INTERFACE (Antes Chatwoot, ahora React Frontend)
+  # 1. CHAT INTERFACE & API (Shared Hostname)
+  - hostname: chat.sci-vacasantana.org
+    path: /api*
+    service: http://brain:8000
+  - hostname: chat.sci-vacasantana.org
+    path: /ws*
+    service: http://brain:8000
   - hostname: chat.sci-vacasantana.org
     service: http://frontend:5173
 
