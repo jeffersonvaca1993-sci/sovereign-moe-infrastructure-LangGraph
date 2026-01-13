@@ -45,6 +45,13 @@ El proyecto está atravesando una refactorización mayor para simplificar la arq
 - **Puerto**: `6379`
 - **Función**: Maneja el "Debouncing" de mensajes (esperar a que el usuario termine de escribir) y colas de tareas asíncronas.
 
+### 5. **Sistema de Identidad y Roles**
+- **Modelo Unificado**: Tanto la IA ("JustiBot") como los humanos se tratan como empleados en `DirectorioEmpleados`.
+- **Roles**:
+  - `ia`: Agentes automatizados. Sus respuestas se generan vía LangGraph.
+  - `admin`: Agentes humanos. Tienen acceso total al panel de control.
+- **Auditoría**: La tabla `TransaccionesAgente` vincula cada mensaje `agent` con el empleado específico (IA o Humano) que lo generó.
+
 ## 📂 Estructura del Proyecto
 
 ```
