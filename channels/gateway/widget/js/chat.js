@@ -233,7 +233,7 @@ function connectWebSocket() {
                 // logToChat("Ping enviado..."); // Comentado para no spamear
                 ws.send("ping");
             }
-        }, 30000);
+        }, 10000); // 10s para mantener activo
     };
 
     ws.onmessage = (event) => {

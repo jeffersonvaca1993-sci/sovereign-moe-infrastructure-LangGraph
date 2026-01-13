@@ -126,6 +126,9 @@ async def process_conversation_batch(conv_id: int, text: str):
         session.add(transaction)
         session.commit()
         
+        # Capture ID for external use
+        target_client_id = conversation.client_id
+        
     # 5. Notify External (Admin Panel & Widget via Gateway)
     admin_manager = get_admin_manager()
     await admin_manager.notify_new_message(conv_id, "agent", response_text[:50])
@@ -138,13 +141,13 @@ async def process_conversation_batch(conv_id: int, text: str):
         
         async with httpx.AsyncClient() as client:
             webhook_url = f"{GATEWAY_URL}/api/webhook"
-            print(f"📨 Pushing to Gateway Webhook: {webhook_url} for Client {conversation.client_id}")
+            print(f"📨 Pushing to Gateway Webhook: {webhook_url} for Client {target_client_id}")
             
             await client.post(webhook_url, json={
-                "user_id": conversation.client_id,
+                "user_id": target_client_id,
                 "content": response_text,
                 "sender_type": "agent"
-            }, timeout=5.0)
+            }, timeout=30.0) # Aumentado a 30s para evitar timeouts en redes lentas
             
     except Exception as e:
         print(f"❌ Error Pushing to Gateway Webhook: {e}")
