@@ -17,8 +17,8 @@ const LoginPage = ({ onLogin }) => {
         setError('');
 
         try {
-            // Note: Gateway exposes /auth, not /api/v2/auth directly
-            const response = await fetch(`${API_URL}/auth/admin/login`, {
+            // Note: Gateway exposes /api/auth
+            const response = await fetch(`${API_URL}/api/auth/admin/login`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',

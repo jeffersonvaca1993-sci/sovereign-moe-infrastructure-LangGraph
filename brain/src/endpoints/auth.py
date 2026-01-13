@@ -248,14 +248,22 @@ async def setup_admin(session: Session = Depends(get_session)):
     
     existing = session.exec(select(DirectorioEmpleados).where(DirectorioEmpleados.email == admin_email)).first()
     if existing:
-        return {"status": "ok", "message": "Admin already exists"}
+        # Update password AND invalidate old sessions
+        existing.password_hash = get_password_hash(admin_pass)
+        existing.current_session_token = None # Kill all sessions
+        existing.esta_activo = True
+        session.add(existing)
+        session.commit()
+        print(f"👑 Super Admin Updated & Sessions Killed: {admin_email}")
+        return {"status": "updated", "email": admin_email}
         
     new_admin = DirectorioEmpleados(
         email=admin_email,
         password_hash=get_password_hash(admin_pass),
         nombre_real="Super Admin",
         rol_acceso=RolEmpleado.admin,
-        esta_activo=True
+        esta_activo=True,
+        current_session_token=None
     )
     session.add(new_admin)
     session.commit()
@@ -264,7 +272,7 @@ async def setup_admin(session: Session = Depends(get_session)):
 
 @router.post("/admin/login")
 async def admin_login(request: LoginRequest, session: Session = Depends(get_session)):
-    """Login para empleados/admins."""
+    """Login para empleados/admins con sesión única."""
     user = session.exec(select(DirectorioEmpleados).where(DirectorioEmpleados.email == request.email)).first()
     
     if not user or not verify_password(request.password, user.password_hash):
@@ -273,16 +281,33 @@ async def admin_login(request: LoginRequest, session: Session = Depends(get_sess
     if not user.esta_activo:
         raise HTTPException(status_code=403, detail="Cuenta desactivada")
 
-    fake_token = f"admin_sf_{user.id_empleado}_{secrets.token_hex(16)}"
+    # Generate secure token and store it
+    new_token = f"admin_sf_{secrets.token_urlsafe(32)}"
+    user.current_session_token = new_token
+    session.add(user)
+    session.commit()
+    
     return {
-        "token": fake_token,
+        "token": new_token,
         "name": user.nombre_real,
         "role": user.rol_acceso
     }
 
 @router.get("/admin/me")
-async def admin_me(token: str = Header(..., alias="Authorization")):
-    """Valida el token de admin."""
-    if not token.startswith("Bearer admin_sf_"):
-        raise HTTPException(status_code=401, detail="Token inválido")
-    return {"status": "authenticated", "role": "admin"}
+async def admin_me(
+    authorization: str = Header(..., alias="Authorization"),
+    session: Session = Depends(get_session)
+):
+    """Valida el token de admin contra la BD."""
+    if not authorization.startswith("Bearer admin_sf_"):
+        raise HTTPException(status_code=401, detail="Formato de token inválido")
+    
+    token = authorization.split(" ")[1]
+    
+    # Check against DB
+    user = session.exec(select(DirectorioEmpleados).where(DirectorioEmpleados.current_session_token == token)).first()
+    
+    if not user:
+         raise HTTPException(status_code=401, detail="Sesión inválida o expirada")
+         
+    return {"status": "authenticated", "role": user.rol_acceso}

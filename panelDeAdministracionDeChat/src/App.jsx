@@ -10,12 +10,38 @@ function App() {
     const [isLoading, setIsLoading] = useState(true);
 
     useEffect(() => {
-        // Simular chequeo de sesión
-        const token = localStorage.getItem('admin_token');
-        if (token) {
-            setIsAuthenticated(true);
-        }
-        setIsLoading(false);
+        const validateSession = async () => {
+            const token = localStorage.getItem('admin_token');
+            if (token) {
+                try {
+                    // Gateway exposes /auth/admin/me (proxy to Brain)
+                    // We need to use the full URL from config or relative if same host
+                    const API_URL = import.meta.env.VITE_API_URL || "https://justibot.sci-vacasantana.org";
+
+                    const response = await fetch(`${API_URL}/api/auth/admin/me`, {
+                        headers: {
+                            'Authorization': `Bearer ${token}`
+                        }
+                    });
+
+                    if (response.ok) {
+                        setIsAuthenticated(true);
+                    } else {
+                        // Backend rejected token -> Logout
+                        console.warn("Session invalid or expired");
+                        localStorage.removeItem('admin_token');
+                    }
+                } catch (e) {
+                    console.error("Auth validation error:", e);
+                    // Network error? Keep session or logout? Safest is logout or retry.
+                    // For now, if we can't reach server, we can't trust token.
+                    localStorage.removeItem('admin_token');
+                }
+            }
+            setIsLoading(false);
+        };
+
+        validateSession();
     }, []);
 
     const handleLogin = (userData) => {
@@ -35,7 +61,7 @@ function App() {
     }
 
     return (
-        <LawyerInterface />
+        <LawyerInterface onLogout={handleLogout} />
     );
 }
 

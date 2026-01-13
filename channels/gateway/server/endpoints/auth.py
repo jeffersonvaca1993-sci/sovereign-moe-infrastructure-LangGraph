@@ -84,3 +84,13 @@ async def login_admin(request: LoginRequest):
     except Exception as e:
         print(f"Login Admin Error: {e}")
         raise HTTPException(status_code=401, detail=str(e))
+
+@router.get("/admin/me")
+async def get_admin_me(authorization: str = Header(..., alias="Authorization")):
+    """Valida token de admin (Proxy a Brain)."""
+    try:
+        # Extraer token si viene "Bearer ..."
+        token = authorization.split(" ")[1] if " " in authorization else authorization
+        return await brain.get_admin_me(token)
+    except Exception as e:
+        raise HTTPException(status_code=401, detail=str(e))

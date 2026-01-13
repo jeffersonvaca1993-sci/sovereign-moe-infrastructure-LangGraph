@@ -14,3 +14,14 @@ def get_session():
 def init_db():
     """Inicializa las tablas en la base de datos."""
     SQLModel.metadata.create_all(engine)
+    
+    # Auto-migration for refactors
+    from sqlalchemy import text
+    with Session(engine) as session:
+        try:
+            session.exec(text("ALTER TABLE directorio_empleados ADD COLUMN current_session_token VARCHAR"))
+            session.commit()
+            print("📦 Migrated: Added current_session_token to DirectorioEmpleados")
+        except Exception:
+            # Column likely exists
+            pass

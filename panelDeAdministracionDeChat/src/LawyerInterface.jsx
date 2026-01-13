@@ -22,7 +22,7 @@ const TagBadge = ({ label, onDelete }) => (
 const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
 const BRAIN_WS_URL = `${protocol}//${window.location.host}`; // e.g. wss://chat.sci-vacasantana.org
 
-export default function LawyerInterface() {
+export default function LawyerInterface({ onLogout }) {
     // Datos y Selección
     const [chats, setChats] = useState([]);
     const [selectedChat, setSelectedChat] = useState(null);
@@ -261,6 +261,16 @@ export default function LawyerInterface() {
                         <div className="p-4 text-center text-gray-400 text-xs">No hay conversaciones</div>
                     )}
                 </div>
+                {/* LOGOUT FOOTER */}
+                <div className="p-3 border-t bg-slate-50">
+                    <button
+                        onClick={onLogout}
+                        className="w-full flex items-center justify-center gap-2 bg-red-100 text-red-700 hover:bg-red-200 py-2 rounded text-xs font-bold transition-colors"
+                    >
+                        <ShieldAlert size={14} />
+                        Cerrar Sesión
+                    </button>
+                </div>
             </div>
 
             {/* CHAT MAIN */}
@@ -284,8 +294,8 @@ export default function LawyerInterface() {
                                 <span className="text-[10px] uppercase font-bold text-slate-400">Agente Activo:</span>
                                 <select
                                     className={`text-xs rounded font-bold px-2 py-1 border-none focus:ring-1 focus:ring-white/50 cursor-pointer transition-colors ${selectedChat.status === 'active'
-                                            ? 'bg-green-500 text-white'  // JustiBot Active
-                                            : 'bg-red-500 text-white'    // Human Active
+                                        ? 'bg-green-500 text-white'  // JustiBot Active
+                                        : 'bg-red-500 text-white'    // Human Active
                                         }`}
                                     value={selectedChat.status === 'active' ? 'auto' : 'manual'}
                                     onChange={async (e) => {

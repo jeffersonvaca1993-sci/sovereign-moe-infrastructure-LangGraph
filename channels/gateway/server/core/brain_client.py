@@ -79,3 +79,7 @@ class BrainClient:
     async def get_me(self, token: str):
         # Pass tokens in headers
         return await self._get("/api/v2/auth/me", headers={"Authorization": f"Bearer {token}"})
+
+    async def get_admin_me(self, token: str):
+        # Validate admin token
+        return await self._get("/api/v2/auth/admin/me", headers={"Authorization": f"Bearer {token}"})

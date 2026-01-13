@@ -104,6 +104,7 @@ class DirectorioEmpleados(SQLModel, table=True):
     nombre_real: str = Field(nullable=False)
     rol_acceso: RolEmpleado = Field(default=RolEmpleado.soporte_nivel_1)
     esta_activo: bool = Field(default=True)
+    current_session_token: Optional[str] = Field(default=None, index=True)
 
     # Relaciones
     transacciones_respondidas: List["TransaccionesAgente"] = Relationship(back_populates="empleado_responde")
