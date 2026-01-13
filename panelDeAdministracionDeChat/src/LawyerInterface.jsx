@@ -95,8 +95,10 @@ export default function LawyerInterface({ onLogout }) {
             setMessages(prev => [...prev, {
                 id: Date.now(),
                 sender_type: event.sender_type,
-                content: event.preview, // Idealmente el endpoint devuelve el full content
-                created_at: new Date().toISOString()
+                content: event.preview,
+                created_at: new Date().toISOString(),
+                author_name: event.author_name, // NEW
+                author_role: event.author_role  // NEW
             }]);
 
             // 2. DESBLOQUEAR UI si respondió la IA
@@ -326,14 +328,18 @@ export default function LawyerInterface({ onLogout }) {
                         {/* MESSAGES */}
                         <div className="flex-1 overflow-y-auto p-4 space-y-3">
                             {messages.map(msg => {
-                                const isAgent = ['agent', 'system', 'human'].includes(msg.sender_type);
-                                const isHumanAgent = msg.sender_type === 'human';
+                                const isAgent = ['agent', 'system'].includes(msg.sender_type);
+                                const isIa = msg.author_role === 'ia';
+
                                 return (
                                     <div key={msg.id} className={`flex ${isAgent ? 'justify-end' : 'justify-start'}`}>
                                         <div className={`max-w-[75%] p-3 rounded-lg text-sm shadow-sm ${isAgent ? 'bg-[#dcf8c6]' : 'bg-white'}`}>
                                             <div className="font-bold text-[10px] mb-1 opacity-50 flex items-center gap-1">
-                                                {isHumanAgent ? <CheckCheck size={10} /> : (isAgent ? <Bot size={10} /> : <User size={10} />)}
-                                                {isHumanAgent ? "👨‍💼 Humano / Agente" : (isAgent ? "🤖 IA / Agente" : "👤 Usuario")}
+                                                {/* ICONO */}
+                                                {!isAgent ? <User size={10} /> : (isIa ? <Bot size={10} /> : <User size={10} />)}
+
+                                                {/* NOMBRE REAL */}
+                                                {!isAgent ? "Usuario" : (msg.author_name || "Agente")}
                                             </div>
                                             <p className="whitespace-pre-wrap">{msg.content}</p>
                                             <div className="text-[9px] text-right mt-1 opacity-50">{formatTime(msg.created_at)}</div>

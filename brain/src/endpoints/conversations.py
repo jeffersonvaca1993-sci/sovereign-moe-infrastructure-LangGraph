@@ -16,11 +16,15 @@ router = APIRouter(prefix="/api/v2", tags=["Conversations"])
 
 
 # --- Models ---
+# --- Models ---
 class MessageResponse(BaseModel):
     id: int
     sender_type: str
     content: str
     created_at: datetime
+    # New Fields for Identity
+    author_name: Optional[str] = None
+    author_role: Optional[str] = None
 
 class ConversationResponse(BaseModel):
     id: int
@@ -86,30 +90,73 @@ async def get_messages(
     limit: int = Query(50, le=200, description="Cantidad de mensajes")
 ):
     """
-    Obtiene historial de mensajes de una conversación.
+    Obtiene historial y ENRIQUECE con identidad del empleado.
     """
     with Session(engine) as session:
+        from src.database.models import DirectorioEmpleados, TransaccionesAgente
+        
         # Verificar que existe
         conversation = session.get(Conversation, conv_id)
         if not conversation:
             raise HTTPException(status_code=404, detail="Conversación no encontrada")
         
-        # Obtener mensajes
+        # 1. Obtener mensajes raw
         query = select(Message).where(
             Message.conversation_id == conv_id
         ).order_by(Message.created_at.asc()).limit(limit)
-        
         messages = session.exec(query).all()
         
-        return [
-            MessageResponse(
-                id=msg.id,
-                sender_type=msg.sender_type.value,
-                content=msg.content,
-                created_at=msg.created_at
-            )
-            for msg in messages
-        ]
+        # 2. Enriquecer Identidad (Bulk)
+        # Buscar transacciones vinculadas a estos mensajes
+        msg_ids = [m.id for m in messages if m.sender_type == MessageSender.agent]
+        
+        trans_map = {}
+        if msg_ids:
+            transactions = session.exec(
+                select(TransaccionesAgente).where(TransaccionesAgente.message_id.in_(msg_ids))
+            ).all()
+            for t in transactions:
+                trans_map[t.message_id] = t.id_empleado_responde
+
+        # Buscar info de empleados
+        emp_ids = list(set([eid for eid in trans_map.values() if eid is not None]))
+        emp_map = {}
+        if emp_ids:
+            employees = session.exec(
+                select(DirectorioEmpleados).where(DirectorioEmpleados.id_empleado.in_(emp_ids))
+            ).all()
+            for e in employees:
+                emp_map[e.id_empleado] = e
+        
+        # 3. Construir respuesta
+        result = []
+        for m in messages:
+            r_name = None
+            r_role = None
+            
+            if m.sender_type == MessageSender.agent:
+                # Intentar resolver empleado
+                emp_id = trans_map.get(m.id)
+                if emp_id and emp_id in emp_map:
+                    emp = emp_map[emp_id]
+                    r_name = emp.nombre_real
+                    r_role = emp.rol_acceso.value if hasattr(emp.rol_acceso, 'value') else emp.rol_acceso
+                else:
+                    # Fallback si no hay transaccion (ej: mensajes viejos o error auditoria)
+                    # Si no hay match, asumimos que fue la IA (Default system behavior)
+                    r_name = "JustiBot" 
+                    r_role = "ia" 
+
+            result.append(MessageResponse(
+                id=m.id,
+                sender_type=m.sender_type.value,
+                content=m.content,
+                created_at=m.created_at,
+                author_name=r_name,
+                author_role=r_role
+            ))
+            
+        return result
 
 
 @router.post("/conversations/{conv_id}/reply")
@@ -145,8 +192,8 @@ async def reply_to_conversation(
         if not conversation:
             raise HTTPException(status_code=404, detail="Conversación no encontrada")
         
-        # 3. Create Message
-        sender = MessageSender.human # Manual Agent
+        # 3. Create Message (Standard Agent)
+        sender = MessageSender.agent
         # Metadato extra para saber que fue humano (opcional)
         
         new_message = Message(
@@ -188,7 +235,13 @@ async def reply_to_conversation(
     # 5. DELIVERY (Fixing the TODOs)
     
     # A. Notify Admin Panel (Sync UI)
-    await get_admin_manager().notify_new_message(conv_id, "agent", msg_content[:50])
+    await get_admin_manager().notify_new_message(
+        conv_id, 
+        "agent", 
+        msg_content[:50],
+        author_name=admin_user.nombre_real,
+        author_role="admin"
+    )
     
     # B. Gateway Webhook (Deliver to User)
     try:
@@ -197,11 +250,11 @@ async def reply_to_conversation(
             webhook_url = f"{GATEWAY_URL}/api/webhook"
             print(f"📨 Manual Reply Pushing to Gateway: {webhook_url} for Client {target_client_id}")
             
-            # Send as 'agent' but marked implies human via context if needed
+            # Send as 'agent' (Standard)
             await client.post(webhook_url, json={
                 "user_id": target_client_id,
                 "content": msg_content,
-                "sender_type": "human" 
+                "sender_type": "agent" 
             }, timeout=10.0)
             
     except Exception as e:

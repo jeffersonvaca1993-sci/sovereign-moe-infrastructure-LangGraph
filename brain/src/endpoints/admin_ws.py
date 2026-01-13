@@ -41,13 +41,15 @@ class AdminConnectionManager:
         for emp_id in disconnected:
             self.disconnect(emp_id)
     
-    async def notify_new_message(self, conversation_id: int, sender_type: str, preview: str):
+    async def notify_new_message(self, conversation_id: int, sender_type: str, preview: str, author_name: str = None, author_role: str = None):
         """Notifica que hay un nuevo mensaje."""
         await self.broadcast({
             "event": "new_message",
             "conversation_id": conversation_id,
             "sender_type": sender_type,
-            "preview": preview[:50]
+            "preview": preview[:50],
+            "author_name": author_name,
+            "author_role": author_role
         })
     
     async def notify_new_conversation(self, conversation_id: int, client_name: str):

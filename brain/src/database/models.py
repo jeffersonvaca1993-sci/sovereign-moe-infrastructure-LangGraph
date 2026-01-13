@@ -38,10 +38,12 @@ class EstadoCicloCliente(str, Enum):
     baja = "baja"
 
 class RolEmpleado(str, Enum):
-    soporte_nivel_1 = "soporte_nivel_1"
-    ventas = "ventas"
+    ia = "ia"
     admin = "admin"
-    auditor = "auditor"
+    # Roles futuros simplificados
+    # soporte_nivel_1 = "soporte_nivel_1"
+    # ventas = "ventas"
+    # auditor = "auditor"
 
 class TipoActor(str, Enum):
     ia = "ia"
@@ -103,7 +105,7 @@ class DirectorioEmpleados(SQLModel, table=True):
     email: str = Field(unique=True, index=True)
     password_hash: str = Field(nullable=False)
     nombre_real: str = Field(nullable=False)
-    rol_acceso: RolEmpleado = Field(default=RolEmpleado.soporte_nivel_1)
+    rol_acceso: RolEmpleado = Field(default=RolEmpleado.admin) # Fixed: soporte_nivel_1 removed
     esta_activo: bool = Field(default=True)
     current_session_token: Optional[str] = Field(default=None, index=True)
 

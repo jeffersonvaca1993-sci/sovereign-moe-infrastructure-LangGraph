@@ -137,7 +137,13 @@ async def process_conversation_batch(conv_id: int, text: str):
         
     # 5. Notify External (Admin Panel & Widget via Gateway)
     admin_manager = get_admin_manager()
-    await admin_manager.notify_new_message(conv_id, "agent", response_text[:50])
+    await admin_manager.notify_new_message(
+        conv_id, 
+        "agent", 
+        response_text[:50],
+        author_name="JustiBot",
+        author_role="ia"
+    )
     
     # Notify Gateway via Webhook (User needs to see it!)
     try:
