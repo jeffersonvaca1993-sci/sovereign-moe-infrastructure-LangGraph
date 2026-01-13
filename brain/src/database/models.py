@@ -27,6 +27,7 @@ class MessageType(str, Enum):
 class MessageSender(str, Enum):
     user = "user"
     agent = "agent"
+    human = "human" # Manual Agent
     system = "system"
 
 class EstadoCicloCliente(str, Enum):

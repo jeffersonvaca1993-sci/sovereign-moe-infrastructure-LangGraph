@@ -3,7 +3,7 @@
 Endpoints para gestión de conversaciones y mensajes.
 Panel de administración consume estos endpoints.
 """
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Header
 from pydantic import BaseModel
 from typing import List, Optional
 from datetime import datetime
@@ -113,19 +113,41 @@ async def get_messages(
 
 
 @router.post("/conversations/{conv_id}/reply")
-async def reply_to_conversation(conv_id: int, request: ReplyRequest):
+async def reply_to_conversation(
+    conv_id: int, 
+    request: ReplyRequest,
+    authorization: Optional[str] = Header(None)
+):
     """
-    Envía una respuesta a la conversación.
-    Usado por el Panel Admin cuando un agente responde.
+    Envía una respuesta (Humana) a la conversación.
     """
+    import os
+    import httpx
+    # Lazy imports to avoid circular deps
+    from src.database.models import DirectorioEmpleados, TransaccionesAgente, TipoActor, TipoDesenlace
+    from src.endpoints.admin_ws import get_admin_manager
+    
+    print(f"DEBUG: reply_to_conversation Auth Header: {authorization}") 
+
     with Session(engine) as session:
-        # Verificar conversación
+        # 1. AUTHENTICATION (Validate Admin)
+        if not authorization or not authorization.startswith("Bearer admin_sf_"):
+            print(f"❌ AUTH FAILED. Header: {authorization}")
+            raise HTTPException(status_code=401, detail="Token inválido o ausente")
+        token = authorization.split(" ")[1]
+        
+        admin_user = session.exec(select(DirectorioEmpleados).where(DirectorioEmpleados.current_session_token == token)).first()
+        if not admin_user:
+            raise HTTPException(status_code=401, detail="Sesión expirada")
+
+        # 2. Verify Conversation
         conversation = session.get(Conversation, conv_id)
         if not conversation:
             raise HTTPException(status_code=404, detail="Conversación no encontrada")
         
-        # Crear mensaje
-        sender = MessageSender.agent if request.sender_type == "agent" else MessageSender.system
+        # 3. Create Message
+        sender = MessageSender.human # Manual Agent
+        # Metadato extra para saber que fue humano (opcional)
         
         new_message = Message(
             conversation_id=conv_id,
@@ -135,22 +157,61 @@ async def reply_to_conversation(conv_id: int, request: ReplyRequest):
         )
         session.add(new_message)
         
-        # Actualizar conversación
+        # Update Status
         conversation.updated_at = datetime.now()
         if conversation.status == "pending_human":
-            conversation.status = "active"
+            conversation.status = "active" # Or keep pending? Usually replying makes it active or handled.
         
+        session.add(conversation)
         session.commit()
         session.refresh(new_message)
         
-        # TODO: Notificar al Gateway para enviar al Widget vía WebSocket
-        # TODO: Notificar admin_ws para actualizar panel
+        # 4. AUDIT (Transacción Humana)
+        transaction = TransaccionesAgente(
+            id_cliente=conversation.client_id,
+            tipo_actor_respuesta=TipoActor.empleado,
+            tipo_desenlace=TipoDesenlace.intervencion_humana,
+            id_empleado_responde=admin_user.id_empleado, # LINKED TO ADMIN
+            input_usuario="[Respuesta Manual]",
+            output_respuesta=request.content,
+            razonamiento_tecnico="Manual Reply via Admin Panel",
+            message_id=new_message.id
+        )
+        session.add(transaction)
+        session.commit()
+
+        # Capture IDs for delivery
+        target_client_id = conversation.client_id
+        msg_content = new_message.content
+        msg_id = new_message.id
+
+    # 5. DELIVERY (Fixing the TODOs)
+    
+    # A. Notify Admin Panel (Sync UI)
+    await get_admin_manager().notify_new_message(conv_id, "agent", msg_content[:50])
+    
+    # B. Gateway Webhook (Deliver to User)
+    try:
+        GATEWAY_URL = os.getenv("GATEWAY_URL", "http://gateway:8001")
+        async with httpx.AsyncClient() as client:
+            webhook_url = f"{GATEWAY_URL}/api/webhook"
+            print(f"📨 Manual Reply Pushing to Gateway: {webhook_url} for Client {target_client_id}")
+            
+            # Send as 'agent' but marked implies human via context if needed
+            await client.post(webhook_url, json={
+                "user_id": target_client_id,
+                "content": msg_content,
+                "sender_type": "human" 
+            }, timeout=10.0)
+            
+    except Exception as e:
+        print(f"❌ Error Pushing Manual Reply to Gateway: {e}")
         
-        return {
-            "status": "ok",
-            "message_id": new_message.id,
-            "content": new_message.content
-        }
+    return {
+        "status": "ok",
+        "message_id": msg_id,
+        "content": msg_content
+    }
 
 
 @router.post("/conversations/{conv_id}/tags")

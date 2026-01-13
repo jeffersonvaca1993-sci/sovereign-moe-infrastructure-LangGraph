@@ -113,11 +113,17 @@ async def process_conversation_batch(conv_id: int, text: str):
         session.commit()
         session.refresh(agent_message)
         
+        # Get AI Employee ID
+        from src.database.models import DirectorioEmpleados
+        ai_emp = session.exec(select(DirectorioEmpleados).where(DirectorioEmpleados.email == "ai_agent@internal.system")).first()
+        ai_id = ai_emp.id_empleado if ai_emp else None
+
         # 4. Audit
         transaction = TransaccionesAgente(
             id_cliente=conversation.client_id,
             tipo_actor_respuesta=TipoActor.ia,
             tipo_desenlace=TipoDesenlace.respuesta_ia,
+            id_empleado_responde=ai_id, # Linked to AI Employee
             input_usuario=text,
             output_respuesta=response_text,
             razonamiento_tecnico="Redis Debounced Batch",

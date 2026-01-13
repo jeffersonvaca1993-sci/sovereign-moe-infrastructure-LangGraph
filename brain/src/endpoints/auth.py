@@ -268,7 +268,24 @@ async def setup_admin(session: Session = Depends(get_session)):
     session.add(new_admin)
     session.commit()
     print(f"👑 Super Admin Created: {admin_email}")
-    return {"status": "created", "email": admin_email}
+
+    # --- SEED AI AGENT ---
+    ai_email = "ai_agent@internal.system"
+    ai_agent = session.exec(select(DirectorioEmpleados).where(DirectorioEmpleados.email == ai_email)).first()
+    if not ai_agent:
+        new_ai = DirectorioEmpleados(
+            email=ai_email,
+            password_hash=get_password_hash(secrets.token_urlsafe(16)), # Random pass
+            nombre_real="JustiBot (AI)",
+            rol_acceso=RolEmpleado.soporte_nivel_1,
+            esta_activo=True,
+            current_session_token=None
+        )
+        session.add(new_ai)
+        session.commit()
+        print(f"🤖 AI Agent Employee Created: {ai_email}")
+    
+    return {"status": "setup_completed", "admin": admin_email, "ai": ai_email}
 
 @router.post("/admin/login")
 async def admin_login(request: LoginRequest, session: Session = Depends(get_session)):

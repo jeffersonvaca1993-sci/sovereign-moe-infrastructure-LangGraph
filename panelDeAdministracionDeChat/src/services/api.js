@@ -8,6 +8,15 @@
 // En producción: midominio.com/api -> brain:8000/api
 const BRAIN_URL = ''; // Vacío para usar el mismo origen
 
+// Helper para Headers
+const getHeaders = () => {
+    const token = localStorage.getItem('admin_token');
+    return {
+        'Content-Type': 'application/json',
+        'Authorization': token ? `Bearer ${token}` : ''
+    };
+};
+
 export const api = {
     /**
      * Obtiene lista de conversaciones activas
@@ -34,7 +43,7 @@ export const api = {
     async sendReply(conversationId, content, senderType = 'agent') {
         const response = await fetch(`${BRAIN_URL}/api/v2/conversations/${conversationId}/reply`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: getHeaders(), // <--- AUTH HEADERS ADDED
             body: JSON.stringify({ content, sender_type: senderType })
         });
         if (!response.ok) throw new Error('Error sending reply');
