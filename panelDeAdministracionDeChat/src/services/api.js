@@ -6,7 +6,8 @@
 // Usamos ruta relativa para que el Proxy de Vite (o Nginx en prod) maneje la redirección.
 // En desarrollo: localhost:3000/api -> brain:8000/api
 // En producción: midominio.com/api -> brain:8000/api
-const BRAIN_URL = ''; // Vacío para usar el mismo origen
+// Usamos ruta relativa por defecto. El Tunnel/Ingress se encarga de rutear /api al Brain.
+const BRAIN_URL = '';
 
 // Helper para Headers
 const getHeaders = () => {

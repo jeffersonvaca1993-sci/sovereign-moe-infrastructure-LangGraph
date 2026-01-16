@@ -7,7 +7,7 @@ export default defineConfig({
   server: {
     host: true,
     port: 5173,
-    allowedHosts: ['chat.sci-vacasantana.org'],
+    allowedHosts: true, // Allow Docker/Tunnel hostname variations
     hmr: {
       clientPort: 443,
     },

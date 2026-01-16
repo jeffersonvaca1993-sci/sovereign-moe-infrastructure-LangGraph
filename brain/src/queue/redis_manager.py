@@ -75,5 +75,25 @@ class RedisManager:
                     
         return results
 
+    async def set_conversation_mode(self, conversation_id: int, mode: str):
+        """
+        Establece el modo de la conversación en Redis ('auto' o 'manual').
+        Esto actúa como un interruptor rápido para evitar condiciones de carrera.
+        """
+        key = f"chat:mode:{conversation_id}"
+        # Sin expiración o expiración larga (ej: 24h) para mantener estado caliente
+        # Si no existe, se asume 'auto'.
+        await self.redis.set(key, mode, ex=86400) # 24 horas
+        print(f"🔒 [Redis] Modo conversación {conversation_id} establecido a: {mode}")
+
+    async def get_conversation_mode(self, conversation_id: int) -> str:
+        """
+        Obtiene el modo actual desde Redis.
+        Retorna 'auto' por defecto si no existe la clave.
+        """
+        key = f"chat:mode:{conversation_id}"
+        mode = await self.redis.get(key)
+        return mode if mode else "auto"
+
     async def close(self):
         await self.redis.close()

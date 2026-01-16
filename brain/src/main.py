@@ -81,21 +81,32 @@ async def process_conversation_batch(conv_id: int, text: str):
     from src.database.session import engine
     from src.database.models import Conversation, Message, MessageSender, TransaccionesAgente, TipoActor, TipoDesenlace
     from src.endpoints.admin_ws import get_admin_manager
+    from src.queue.redis_manager import RedisManager # Importación Lazy
 
-    # 1. Check Status
+    # 1. Verificar Estado en Redis (Velocidad / Anti-Race Condition)
+    redis_mgr = RedisManager.get_instance()
+    mode = await redis_mgr.get_conversation_mode(conv_id)
+    
+    if mode == "manual":
+        print(f"🛑 Cable Desconectado (Redis): Conv {conv_id} está en modo manual. Ignorando lote.")
+        # Opcional: Notificar que llegó mensaje pero estamos en manual
+        await get_admin_manager().notify_new_message(conv_id, "user", text[:50])
+        return
+
+    # 2. Respaldo: Verificar DB (Persistencia)
     with Session(engine) as session:
         conversation = session.get(Conversation, conv_id)
         if not conversation:
-            print(f"⚠️ Conversation {conv_id} not found during processing")
+            print(f"⚠️ Conversación {conv_id} no encontrada durante procesamiento")
             return
             
+        # Refresco extra por si acaso, aunque Redis manda
+        session.refresh(conversation)
         if conversation.status == "pending_human":
-            print(f"🛑 Cable Broken: Conversation {conv_id} is in 'pending_human' mode. Ignoring batch.")
-            # Optional: Notify admin that user sent message while in takeover mode
-            await get_admin_manager().notify_new_message(conv_id, "user", text[:50])
+            print(f"🛑 Cable Desconectado (DB): Conv {conv_id} está en 'pending_human'. Ignorando lote.")
             return
 
-        # 2. AI Logic (Hardwired for now, Graph later)
+        # 3. Lógica de IA (Si llegamos aquí, es automático)
         response_text = f"Hola, recibí tu mensaje: '{text}'. Soy JustiBot (Debounced)."
         
         # 3. Save AI Reply

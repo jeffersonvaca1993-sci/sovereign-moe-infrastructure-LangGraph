@@ -322,7 +322,10 @@ class AssignModeRequest(BaseModel):
 async def assign_conversation_mode(conv_id: int, request: AssignModeRequest):
     """
     Controla quién responde: IA (auto) o Humano (manual).
+    Actualiza DB y Redis para cambios inmediatos.
     """
+    from src.queue.redis_manager import RedisManager # Lazy import
+    
     with Session(engine) as session:
         conversation = session.get(Conversation, conv_id)
         if not conversation:
@@ -331,10 +334,15 @@ async def assign_conversation_mode(conv_id: int, request: AssignModeRequest):
         previous_status = conversation.status
         new_status = "active" if request.mode == "auto" else "pending_human"
         
+        # 1. Actualizar DB (Persistencia)
         conversation.status = new_status
         conversation.updated_at = datetime.now()
         session.add(conversation)
         session.commit()
+        
+        # 2. Actualizar Redis (Velocidad / Lock)
+        redis_mgr = RedisManager.get_instance()
+        await redis_mgr.set_conversation_mode(conv_id, request.mode)
         
         # Notificar si hubo cambio
         if previous_status != new_status:
@@ -344,5 +352,6 @@ async def assign_conversation_mode(conv_id: int, request: AssignModeRequest):
         return {
             "status": "ok", 
             "mode": request.mode,
-            "conversation_status": new_status
+            "conversation_status": new_status,
+            "redis_synced": True
         }
