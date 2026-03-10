@@ -5,6 +5,12 @@ Sistema para la automatización de asesoría legal utilizando IA Agéntica, Lang
 ## 🚀 Estado Actual del Proyecto
 **Fase de Desarrollo Activo: Refactorización y Eliminación de Chatwoot**
 
+> [!IMPORTANT]
+
+> Este repositorio no está diseñado como un producto final (Drop-in replacement) para producción inmediata. Funciona como un Laboratorio de Arquitectura donde se diseñaron y validaron paradigmas de ingeniería para sistemas de IA compuestos (Compound AI Systems).
+
+
+
 El proyecto está atravesando una refactorización mayor para simplificar la arquitectura y eliminar dependencias externas como Chatwoot. Estamos implementando un sistema de chat propio e integrado, con un Panel de Administración dedicado para agentes humanos.
 
 ### Cambios Clave
